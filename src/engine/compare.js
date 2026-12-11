@@ -73,10 +73,24 @@ function toShared(rows, side, maxRow) {
   return new RowMap(table, maxRow ? table[maxRow] - maxRow : 0);
 }
 
+/** Sheets are matched by name, so two files with no sheet name in common are not copies of one workbook. */
+function sameWorkbook(mine, other, label) {
+  if (mine.sheets.some((s) => findSheet(other, s.name))) return;
+  const names = (wb) => {
+    const list = wb.sheets.map((s) => `"${s.name}"`);
+    return list.length > 4 ? `${list.slice(0, 4).join(', ')} and ${list.length - 4} more` : list.join(', ');
+  };
+  throw new UserError(`${label} has no sheet with the same name as a sheet in your copy, so these do not look like copies of the same workbook. `
+    + `Your copy has ${names(mine)}; ${lower(label)} has ${names(other)}. `
+    + 'SheetMerge needs copies of one workbook, matching sheets by name. If a sheet was only renamed, give it the same name in both files first.');
+}
+
 function compareWorkbooks(mine, theirs, base) {
   if (mine.date1904 !== theirs.date1904 || (base && base.date1904 !== mine.date1904)) {
     throw new UserError('These workbooks use different date systems (1900 and 1904), so dates cannot be merged safely.');
   }
+  sameWorkbook(mine, theirs, 'Their copy');
+  if (base) sameWorkbook(mine, base, 'The original');
   const warnings = [];
   const sheets = [];
   const maps = { mine: new Map(), theirs: new Map(), base: new Map() };
