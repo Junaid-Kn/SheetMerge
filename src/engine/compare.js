@@ -5,6 +5,7 @@ const { RowMap } = require('./rowmap');
 const {
   mapRows, findRefs, hasExternalRef, combineRanges, numToCol,
 } = require('./formula');
+const { formatValue } = require('./numfmt');
 
 const MAX_ITEMS = 20000;
 const lower = (s) => s.toLowerCase();
@@ -15,15 +16,6 @@ function normalValue(cell) {
   return `${cell.t}:${cell.v}`;
 }
 
-function excelDate(serial, date1904) {
-  const epoch = date1904 ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, 30);
-  const d = new Date(epoch + Math.round(serial * 86400000));
-  if (Number.isNaN(d.getTime())) return String(serial);
-  const iso = d.toISOString();
-  if (serial < 1) return iso.slice(11, 19);
-  return Number.isInteger(serial) ? iso.slice(0, 10) : `${iso.slice(0, 10)} ${iso.slice(11, 16)}`;
-}
-
 /** What a person sees in the comparison list. */
 function display(cell, wb) {
   if (!cell) return '';
@@ -31,7 +23,9 @@ function display(cell, wb) {
   if (cell.v === null) return '';
   if (cell.t === 'b') return cell.v === '1' ? 'TRUE' : 'FALSE';
   if (cell.t === 'n') {
-    return wb.styles[cell.s]?.isDate ? excelDate(Number(cell.v), wb.date1904) : String(Number(Number(cell.v).toPrecision(15)));
+    // As Excel shows it: "15%", "$1,200.00", "2026-03-20".
+    const style = wb.styles[cell.s];
+    return formatValue(Number(cell.v), style?.numFmtId ?? 0, style?.code ?? null, wb.date1904);
   }
   return cell.v;
 }
