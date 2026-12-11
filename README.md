@@ -28,6 +28,10 @@ rebuilding the file.
    **Keep mine** or **Use theirs** for each one (or use the "all on this sheet" buttons).
 4. Click **Save merged copy…**. Excel recalculates formulas when it opens the file.
 
+If something goes wrong, the log at `%APPDATA%\SheetMerge\logs\sheetmerge.log`
+helps us find out why. It records only sizes, timings and errors, never file names
+or cell contents, so it is safe to attach to a bug report.
+
 The installer is not code-signed yet, so Windows SmartScreen may warn the first
 time you run it. Choose **More info → Run anyway**.
 
