@@ -36,7 +36,10 @@
         <em></em>
       </button>
     </div>
-    <button id="compare" class="primary" disabled>Compare</button>
+    <div class="row">
+      <button id="swap" disabled title="The merged file is built from your copy">⇄ Swap your copy and theirs</button>
+      <button id="compare" class="primary" disabled>Compare</button>
+    </div>
   </main>
 
   <main id="review" hidden>
@@ -45,7 +48,10 @@
       <div id="warnings"></div>
       <div class="toolbar">
         <label><input type="checkbox" id="only-open"> Show only undecided</label>
+        <span class="keys">Keys: <kbd>N</kbd>/<kbd>P</kbd> next/previous undecided · <kbd>M</kbd> mine · <kbd>T</kbd> theirs</span>
         <span class="spacer"></span>
+        <button id="undo" disabled title="Undo (Ctrl+Z)">Undo</button>
+        <button id="redo" disabled title="Redo (Ctrl+Y)">Redo</button>
         <button id="all-mine">Keep all of mine on this sheet</button>
         <button id="all-theirs">Take all of theirs on this sheet</button>
       </div>
