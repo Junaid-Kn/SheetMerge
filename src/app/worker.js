@@ -26,9 +26,14 @@ const operations = {
     session.result = null;
     const merged = mergeResult(result, session.bytes[0], choices);
     const temp = `${out}.partial`;
-    await fs.writeFile(temp, merged);
-    await fs.rename(temp, out);
-    return out;
+    try {
+      await fs.writeFile(temp, merged);
+      await fs.rename(temp, out);
+    } catch (err) {
+      await fs.rm(temp, { force: true }).catch(() => {}); // never leave a half-written file behind
+      throw err;
+    }
+    return { out, bytes: merged.length };
   },
 };
 
@@ -37,9 +42,13 @@ parentPort.on('message', async ({ id, op, args }) => {
     parentPort.postMessage({ id, value: await operations[op](args) });
   } catch (err) {
     let message = err.message;
+    let detail = null; // for the log: only for errors that point at a bug
     if (err.code === 'EBUSY' || err.code === 'EPERM') message = 'That file is open in another program. Close it and try again.';
     else if (err.code === 'ENOENT') message = 'A file could not be found. It may have been moved.';
-    else if (!(err instanceof UserError)) message = `Something went wrong, and nothing was saved. (${err.message})`;
-    parentPort.postMessage({ id, error: message });
+    else if (!(err instanceof UserError)) {
+      message = `Something went wrong, and nothing was saved. (${err.message})`;
+      detail = err.stack ?? String(err);
+    }
+    parentPort.postMessage({ id, error: message, detail });
   }
 });
