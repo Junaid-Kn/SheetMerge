@@ -98,6 +98,13 @@ function compareWorkbooks(mine, theirs, base) {
   for (const ts of theirs.sheets) {
     if (!findSheet(mine, ts.name)) warnings.push(`The sheet "${ts.name}" exists only in their copy. It will NOT be added; copy it over in Excel if you need it.`);
   }
+  const macros = (wb) => wb.files?.['xl/vbaProject.bin'] ?? null;
+  const [myMacros, theirMacros] = [macros(mine), macros(theirs)];
+  if (theirMacros && !myMacros) {
+    warnings.push('Their copy has macros and yours does not. Macros are not brought over: the merged file keeps your copy\'s (none). Save as .xlsm from their copy in Excel if you need them.');
+  } else if (theirMacros && myMacros && Buffer.compare(Buffer.from(theirMacros), Buffer.from(myMacros)) !== 0) {
+    warnings.push('The macros differ between the copies. The merged file keeps your copy\'s macros unchanged.');
+  }
   for (const s of sheets.filter((x) => x.blocked)) {
     warnings.push(`"${s.name}": columns were inserted, removed or moved. This sheet is left exactly as in your copy.`);
   }

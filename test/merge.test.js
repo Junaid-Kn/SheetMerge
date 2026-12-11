@@ -164,4 +164,16 @@ test('files that are not workbooks get a plain explanation', () => {
   assert.throws(() => compareFiles(read('mine.xlsx'), new Uint8Array([0xd0, 0xcf, 1, 2]), null), /Their copy is an old \.xls/);
 });
 
+test('macros that will not be brought over are pointed out', () => {
+  const { zipSync } = require('fflate');
+  const withMacros = (bytes, fill) => zipSync({ ...unzipSync(bytes), 'xl/vbaProject.bin': new Uint8Array(64).fill(fill) });
+  const base = read('base.xlsx');
+  const only = compareFiles(read('mine.xlsx'), withMacros(read('theirs.xlsx'), 1), base).warnings;
+  assert.ok(only.some((w) => /Their copy has macros and yours does not/.test(w)), only.join('\n'));
+  const differ = compareFiles(withMacros(read('mine.xlsx'), 1), withMacros(read('theirs.xlsx'), 2), base).warnings;
+  assert.ok(differ.some((w) => /macros differ/.test(w)), differ.join('\n'));
+  const same = compareFiles(withMacros(read('mine.xlsx'), 1), withMacros(read('theirs.xlsx'), 1), base).warnings;
+  assert.deepStrictEqual(same, []);
+});
+
 test.after(() => { if (!process.env.KEEP) fs.rmSync(dir, { recursive: true, force: true }); else console.log(dir); });

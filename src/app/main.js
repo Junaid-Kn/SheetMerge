@@ -21,13 +21,17 @@ function startWorker() {
     if (error) entry.reject(new Error(error));
     else entry.resolve(value);
   });
-  const fail = () => {
-    for (const entry of waiting.values()) entry.reject(new Error('These files were too large to process.'));
+  const fail = (err) => {
+    // Running out of memory is the usual reason; anything else is a bug worth reporting.
+    const message = !err || err.code === 'ERR_WORKER_OUT_OF_MEMORY'
+      ? 'These files were too large to process.'
+      : `Something went wrong, and nothing was saved. (${err.message})`;
+    for (const entry of waiting.values()) entry.reject(new Error(message));
     waiting.clear();
     if (worker === w) worker = null;
   };
   w.on('error', fail);
-  w.on('exit', fail);
+  w.on('exit', () => fail(null));
   return w;
 }
 
@@ -73,6 +77,9 @@ handle('compare', async ({ mine, theirs, base }) => {
     }
   }
   if (same(mine, theirs)) throw new Error('You picked the same file twice.');
+  if (base && (same(base, mine) || same(base, theirs))) {
+    throw new Error('The original must be a different file from both copies.');
+  }
   compared = null;
   const summary = await ask('compare', { mine, theirs, base });
   compared = { mine, theirs, base };
@@ -90,7 +97,11 @@ handle('save', async (choices) => {
   });
   if (r.canceled) return null;
   let out = r.filePath;
-  if (path.extname(out).toLowerCase() !== ext) out += ext;
+  if (path.extname(out).toLowerCase() !== ext) {
+    out += ext;
+    // The save dialog only asked about replacing the name without the extension.
+    if (fs.existsSync(out)) throw new Error(`"${path.basename(out)}" already exists. Save again and choose another name.`);
+  }
   if (Object.values(compared).some((p) => p && same(p, out))) {
     throw new Error('Choose a new name. Your original files are never overwritten.');
   }

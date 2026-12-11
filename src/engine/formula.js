@@ -167,15 +167,17 @@ function mapRows(formula, currentSheet, mapFor) {
   return rewrite(formula, (ref) => {
     const map = mapFor(ref.sheet === null ? currentSheet : ref.sheet);
     if (!map || ref.kind === 'cols') return null;
+    // Like Excel: a cell pushed below the last row is lost (#REF!), and a range
+    // that runs past it is cut off at the last row.
     if (ref.kind === 'cell') {
       const row = map.cell(ref.a.row);
-      return row === null ? '#REF!' : cellText({ ...ref.a, row });
+      return row === null || row > MAX_ROW ? '#REF!' : cellText({ ...ref.a, row });
     }
     let first = ref.a;
     let second = ref.b;
     if (first.row > second.row) [first, second] = [second, first];
     const s = map.start(first.row);
-    const e = map.end(second.row, first.row);
+    const e = Math.min(map.end(second.row, first.row), MAX_ROW);
     if (s > e) return '#REF!';
     if (ref.kind === 'rows') return `${first.rowAbs}${s}:${second.rowAbs}${e}`;
     return `${cellText({ ...first, row: s })}:${cellText({ ...second, row: e })}`;
