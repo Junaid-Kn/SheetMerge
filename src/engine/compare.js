@@ -9,6 +9,8 @@ const { formatValue } = require('./numfmt');
 
 const MAX_ITEMS = 20000;
 const lower = (s) => s.toLowerCase();
+/** INDIRECT builds a reference from text and OFFSET from row counts: neither follows inserted or removed rows. */
+const usesTextReference = (formula) => /(^|[^\w.])(?:_xlfn\.)?(INDIRECT|OFFSET)\s*\(/i.test(formula.replace(/"[^"]*"/g, '""'));
 const findSheet = (wb, name) => wb?.sheets.find((s) => lower(s.name) === lower(name)) ?? null;
 
 function normalValue(cell) {
@@ -226,6 +228,25 @@ function compareWorkbooks(mine, theirs, base) {
     const added = new Set(s.items.filter((x) => x.type === 'rowAdd' && x.cells.length > 1).map(sig));
     if (s.items.filter((x) => x.type === 'rowDelete' && added.has(sig(x))).length >= 2) {
       warnings.push(`"${s.name}": rows seem to have been re-sorted. Check this sheet carefully, or sort both copies the same way first.`);
+    }
+  }
+
+  const moving = sheets.filter((s) => s.items.some((x) => x.type === 'rowAdd' || x.type === 'rowDelete'));
+  if (moving.length) {
+    const found = new Set();
+    for (const wb of [mine, theirs]) {
+      for (const sh of wb.sheets) {
+        for (const [r, cols] of sh.rows) {
+          for (const [col, c] of cols) {
+            if (c.f != null && usesTextReference(c.f)) found.add(`${sh.name}!${numToCol(col)}${r}`);
+          }
+        }
+      }
+    }
+    if (found.size) {
+      const list = [...found];
+      const where = list.slice(0, 3).join(', ') + (list.length > 3 ? ` and ${list.length - 3} more` : '');
+      warnings.push(`Some formulas use INDIRECT or OFFSET (${where}). Excel does not update the text or row counts inside them when rows are added or removed, so after merging they may point at the wrong row. Check them in Excel.`);
     }
   }
 
