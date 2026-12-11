@@ -176,4 +176,22 @@ test('macros that will not be brought over are pointed out', () => {
   assert.deepStrictEqual(same, []);
 });
 
+test('INDIRECT and OFFSET are pointed out when rows move', () => {
+  const { zipSync } = require('fflate');
+  const withFormula = (bytes, f) => {
+    const z = unzipSync(bytes);
+    const xml = strFromU8(z['xl/worksheets/sheet2.xml']).replace('<f>Orders!B2</f>', `<f>${f}</f>`);
+    return zipSync({ ...z, 'xl/worksheets/sheet2.xml': new TextEncoder().encode(xml) });
+  };
+  const warn = (f) => compareFiles(withFormula(read('mine.xlsx'), f), read('theirs.xlsx'), read('base.xlsx')).warnings
+    .filter((w) => /INDIRECT or OFFSET/.test(w));
+  assert.strictEqual(warn('INDIRECT(&quot;Orders!B2&quot;)').length, 1);
+  assert.match(warn('SUM(OFFSET(Orders!A1,1,2,5,1))')[0], /Summary!/);
+  assert.deepStrictEqual(warn('&quot;INDIRECT(x)&quot;&amp;Orders!B2'), [], 'text that only mentions INDIRECT');
+  assert.deepStrictEqual(warn('MYINDIRECT(Orders!B2)'), [], 'a different function name');
+  // Nothing moves when a copy is compared with itself, so no warning.
+  const same = withFormula(read('mine.xlsx'), 'INDIRECT(&quot;Orders!B2&quot;)');
+  assert.deepStrictEqual(compareFiles(same, same, null).warnings, []);
+});
+
 test.after(() => { if (!process.env.KEEP) fs.rmSync(dir, { recursive: true, force: true }); else console.log(dir); });
