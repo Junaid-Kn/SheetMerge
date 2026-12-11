@@ -69,6 +69,11 @@ if LibreOffice isn't found. Set `SOFFICE` to the path of `soffice` to run it, an
 | `src/app/` | Electron app. The engine runs in a worker thread, and the page is sandboxed with a strict content security policy |
 | `test/` | Unit tests, a 1,500-case random merge test, and the sample-workbook builder |
 
+### Roadmap
+
+Planned work and known problems are in [docs/BACKLOG.md](docs/BACKLOG.md) and the
+GitHub issues created from it (`node scripts/create-issues.js`, needs `gh auth login`).
+
 ### Design rules
 
 - Edit the XML of "your copy" in place, so anything SheetMerge doesn't understand survives untouched.

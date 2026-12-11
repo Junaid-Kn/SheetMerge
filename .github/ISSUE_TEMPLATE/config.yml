@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Commercial license
+    url: https://github.com/Junaid-Kn/SheetMerge/blob/main/LICENSE.md#commercial-enterprise-license
+    about: Companies above the small-business limits need a commercial license.
