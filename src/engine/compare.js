@@ -5,23 +5,17 @@ const { RowMap } = require('./rowmap');
 const {
   mapRows, findRefs, hasExternalRef, combineRanges, numToCol,
 } = require('./formula');
+const { formatValue } = require('./numfmt');
 
 const MAX_ITEMS = 20000;
 const lower = (s) => s.toLowerCase();
+/** INDIRECT builds a reference from text and OFFSET from row counts: neither follows inserted or removed rows. */
+const usesTextReference = (formula) => /(^|[^\w.])(?:_xlfn\.)?(INDIRECT|OFFSET)\s*\(/i.test(formula.replace(/"[^"]*"/g, '""'));
 const findSheet = (wb, name) => wb?.sheets.find((s) => lower(s.name) === lower(name)) ?? null;
 
 function normalValue(cell) {
   if (cell.t === 'n') return `n:${Number(Number(cell.v).toPrecision(15))}`;
   return `${cell.t}:${cell.v}`;
-}
-
-function excelDate(serial, date1904) {
-  const epoch = date1904 ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, 30);
-  const d = new Date(epoch + Math.round(serial * 86400000));
-  if (Number.isNaN(d.getTime())) return String(serial);
-  const iso = d.toISOString();
-  if (serial < 1) return iso.slice(11, 19);
-  return Number.isInteger(serial) ? iso.slice(0, 10) : `${iso.slice(0, 10)} ${iso.slice(11, 16)}`;
 }
 
 /** What a person sees in the comparison list. */
@@ -31,7 +25,9 @@ function display(cell, wb) {
   if (cell.v === null) return '';
   if (cell.t === 'b') return cell.v === '1' ? 'TRUE' : 'FALSE';
   if (cell.t === 'n') {
-    return wb.styles[cell.s]?.isDate ? excelDate(Number(cell.v), wb.date1904) : String(Number(Number(cell.v).toPrecision(15)));
+    // As Excel shows it: "15%", "$1,200.00", "2026-03-20".
+    const style = wb.styles[cell.s];
+    return formatValue(Number(cell.v), style?.numFmtId ?? 0, style?.code ?? null, wb.date1904);
   }
   return cell.v;
 }
@@ -246,6 +242,25 @@ function compareWorkbooks(mine, theirs, base) {
     const added = new Set(s.items.filter((x) => x.type === 'rowAdd' && x.cells.length > 1).map(sig));
     if (s.items.filter((x) => x.type === 'rowDelete' && added.has(sig(x))).length >= 2) {
       warnings.push(`"${s.name}": rows seem to have been re-sorted. Check this sheet carefully, or sort both copies the same way first.`);
+    }
+  }
+
+  const moving = sheets.filter((s) => s.items.some((x) => x.type === 'rowAdd' || x.type === 'rowDelete'));
+  if (moving.length) {
+    const found = new Set();
+    for (const wb of [mine, theirs]) {
+      for (const sh of wb.sheets) {
+        for (const [r, cols] of sh.rows) {
+          for (const [col, c] of cols) {
+            if (c.f != null && usesTextReference(c.f)) found.add(`${sh.name}!${numToCol(col)}${r}`);
+          }
+        }
+      }
+    }
+    if (found.size) {
+      const list = [...found];
+      const where = list.slice(0, 3).join(', ') + (list.length > 3 ? ` and ${list.length - 3} more` : '');
+      warnings.push(`Some formulas use INDIRECT or OFFSET (${where}). Excel does not update the text or row counts inside them when rows are added or removed, so after merging they may point at the wrong row. Check them in Excel.`);
     }
   }
 

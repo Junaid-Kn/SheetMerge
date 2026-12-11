@@ -49,6 +49,10 @@ section { overflow: auto; padding: 14px 18px; }
 .note { padding: 8px 12px; margin-bottom: 8px; background: var(--warn); border: 1px solid var(--warn-line); border-radius: 8px; }
 .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
 .spacer { flex: 1; }
+.keys { color: var(--muted); font-size: 12px; }
+kbd { font: 11px Consolas, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: var(--panel); }
+.item:focus { outline: none; }
+.item.current { box-shadow: 0 0 0 2px var(--accent); }
 .item { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 9px; padding: 10px 14px; margin-bottom: 8px; }
 .item.open { border-left-color: var(--warn-line); }
 .item.decided { border-left-color: var(--accent); }

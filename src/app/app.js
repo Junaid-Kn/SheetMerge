@@ -9,6 +9,9 @@ let comparison = null;
 let choices = {};
 let current = 0;
 let limit = PAGE;
+let selectedId = null; // the difference that keyboard shortcuts act on
+let history = []; // undo steps: lists of [id, previous choice]
+let future = []; // redo steps
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -49,7 +52,41 @@ function setFile(slot, path) {
   box.querySelector('em').textContent = path ? path.split(/[\\/]/).pop() : '';
   box.title = path ?? '';
   $('#compare').disabled = !(files.mine && files.theirs);
+  $('#swap').disabled = !(files.mine || files.theirs);
 }
+
+$('#swap').addEventListener('click', () => {
+  const { mine, theirs } = files;
+  setFile('mine', theirs);
+  setFile('theirs', mine);
+});
+
+/** Applies decisions { id: 'mine' | 'theirs' } as one undoable step. */
+function decide(changes) {
+  const step = [];
+  for (const [id, value] of Object.entries(changes)) {
+    if (choices[id] === value) continue;
+    step.push([id, choices[id]]);
+    choices[id] = value;
+  }
+  if (step.length) { history.push(step); future = []; }
+  render();
+}
+
+function replay(from, to) {
+  const step = from.pop();
+  if (!step) return;
+  to.push(step.map(([id]) => [id, choices[id]]));
+  for (const [id, value] of step) {
+    if (value === undefined) delete choices[id];
+    else choices[id] = value;
+  }
+  render();
+}
+const undo = () => replay(history, future);
+const redo = () => replay(future, history);
+$('#undo').addEventListener('click', undo);
+$('#redo').addEventListener('click', redo);
 
 for (const box of document.querySelectorAll('.drop')) {
   const { slot } = box.dataset;
@@ -66,12 +103,28 @@ for (const box of document.querySelectorAll('.drop')) {
     if (file) setFile(slot, sheetmerge.pathOf(file));
   });
 }
+// Files opened from Explorer or the command line fill the empty boxes in order.
+sheetmerge.onOpenFiles((paths) => {
+  if ($('#choose').hidden) {
+    showError('Finish this merge, or click Start over, before opening other files.');
+    return;
+  }
+  for (const path of paths) {
+    const slot = ['mine', 'theirs', 'base'].find((s) => !files[s]);
+    if (!slot) { showError('All three boxes are full. Click a box to change a file.'); return; }
+    if (!Object.values(files).includes(path)) setFile(slot, path);
+  }
+});
+
 // Dropping a file outside a box must not navigate away.
 for (const type of ['dragover', 'drop']) window.addEventListener(type, (e) => e.preventDefault());
 
 $('#compare').addEventListener('click', () => busy('Comparing…', async () => {
   comparison = await sheetmerge.compare(files);
   choices = {};
+  history = [];
+  future = [];
+  selectedId = null;
   for (const s of comparison.sheets) for (const i of s.items) if (i.def) choices[i.id] = i.def;
   current = Math.max(0, comparison.sheets.findIndex((s) => s.items.length));
   limit = PAGE;
@@ -107,7 +160,15 @@ function valueBox(label, text) {
 }
 
 function itemCard(item) {
-  const card = el('article', `item ${choices[item.id] ? 'decided' : 'open'}`);
+  const card = el('article', `item ${choices[item.id] ? 'decided' : 'open'}${item.id === selectedId ? ' current' : ''}`);
+  card.dataset.id = String(item.id);
+  card.tabIndex = -1;
+  // Only move the highlight here: re-rendering would replace the button being clicked.
+  card.addEventListener('mousedown', () => {
+    selectedId = item.id;
+    for (const c of document.querySelectorAll('#items .item.current')) c.classList.remove('current');
+    card.classList.add('current');
+  });
   const head = el('div', 'head');
   const pick = el('div', 'pick');
   labels(item).forEach((label, i) => {
@@ -116,8 +177,8 @@ function itemCard(item) {
     button.setAttribute('aria-pressed', String(choices[item.id] === value));
     button.disabled = value === 'theirs' && Boolean(item.problem);
     button.addEventListener('click', () => {
-      choices[item.id] = value;
-      render();
+      selectedId = item.id;
+      decide({ [item.id]: value });
     });
     pick.append(button);
   });
@@ -148,9 +209,10 @@ const openCount = (items) => items.filter((i) => !choices[i.id]).length;
 function render() {
   const sheet = comparison.sheets[current];
   const scroll = $('#review section').scrollTop;
-  // A re-render replaces the buttons, so put keyboard focus back afterwards.
-  const buttons = () => [...document.querySelectorAll('#items button')];
-  const focused = buttons().indexOf(document.activeElement);
+  // A re-render replaces the cards, so put keyboard focus back afterwards.
+  const focusedCard = document.activeElement?.closest?.('#items [data-id]');
+  const focusedButton = focusedCard ? [...focusedCard.querySelectorAll('button')].indexOf(document.activeElement) : -1;
+  const focusedMore = document.activeElement?.classList?.contains('more');
 
   $('#sheets').replaceChildren(...comparison.sheets.map((s, i) => {
     const button = el('button');
@@ -158,7 +220,7 @@ function render() {
     const open = openCount(s.items);
     const note = s.blocked ? 'skipped' : open ? `${open} to decide` : s.items.length ? `${s.items.length} ready` : 'same';
     button.append(el('span', '', s.name), el('span', 'count', note));
-    button.addEventListener('click', () => { current = i; limit = PAGE; render(); $('#review section').scrollTop = 0; });
+    button.addEventListener('click', () => { current = i; limit = PAGE; selectedId = null; render(); $('#review section').scrollTop = 0; });
     return button;
   }));
 
@@ -180,7 +242,12 @@ function render() {
   }
   $('#items').replaceChildren(...nodes);
   $('#review section').scrollTop = scroll;
-  if (focused >= 0) buttons()[focused]?.focus({ preventScroll: true });
+  if (focusedCard) {
+    const card = $(`#items [data-id="${focusedCard.dataset.id}"]`);
+    (focusedButton >= 0 ? card?.querySelectorAll('button')[focusedButton] : card)?.focus({ preventScroll: true });
+  } else if (focusedMore) $('#items .more')?.focus({ preventScroll: true });
+  $('#undo').disabled = !history.length;
+  $('#redo').disabled = !future.length;
 
   const all = comparison.sheets.flatMap((s) => s.items);
   const open = openCount(all);
@@ -195,12 +262,62 @@ function render() {
 
 $('#only-open').addEventListener('change', () => { limit = PAGE; render(); });
 $('#all-mine').addEventListener('click', () => {
-  for (const i of comparison.sheets[current].items) choices[i.id] = 'mine';
-  render();
+  decide(Object.fromEntries(comparison.sheets[current].items.map((i) => [i.id, 'mine'])));
 });
 $('#all-theirs').addEventListener('click', () => {
-  for (const i of comparison.sheets[current].items) if (!i.problem) choices[i.id] = 'theirs';
+  decide(Object.fromEntries(comparison.sheets[current].items.filter((i) => !i.problem).map((i) => [i.id, 'theirs'])));
+});
+
+/** Shows difference `id`: switches sheet and pages as needed, highlights and focuses it. */
+function select(id) {
+  const sheet = comparison.sheets.findIndex((s) => s.items.some((i) => i.id === id));
+  if (sheet < 0) return;
+  if (sheet !== current) { current = sheet; limit = PAGE; }
+  const visible = $('#only-open').checked ? comparison.sheets[sheet].items.filter((i) => !choices[i.id] || i.id === id) : comparison.sheets[sheet].items;
+  const at = visible.findIndex((i) => i.id === id);
+  if (at >= limit) limit = (Math.floor(at / PAGE) + 1) * PAGE;
+  selectedId = id;
   render();
+  const card = $(`#items [data-id="${id}"]`);
+  card?.scrollIntoView({ block: 'nearest' });
+  if (card && !card.contains(document.activeElement)) card.focus({ preventScroll: true });
+}
+
+/** Moves to the next (step 1) or previous (step -1) undecided difference, across sheets. */
+function goToUndecided(step) {
+  const all = comparison.sheets.flatMap((s) => s.items);
+  const from = all.findIndex((i) => i.id === selectedId);
+  for (let k = 1; k <= all.length; k++) {
+    const start = from < 0 ? (step > 0 ? -1 : 0) : from;
+    const i = all[(((start + step * k) % all.length) + all.length) % all.length];
+    if (!choices[i.id]) { select(i.id); return true; }
+  }
+  return false;
+}
+
+function chooseSelected(value) {
+  const item = comparison.sheets.flatMap((s) => s.items).find((i) => i.id === selectedId);
+  if (!item || (value === 'theirs' && item.problem)) return;
+  decide({ [item.id]: value });
+  goToUndecided(1);
+}
+
+document.addEventListener('keydown', (e) => {
+  if ($('#review').hidden || !$('#busy').hidden || !comparison) return;
+  const key = e.key.toLowerCase();
+  const ctrl = e.ctrlKey || e.metaKey;
+  let handled = true;
+  if (ctrl && !e.altKey) {
+    if (key === 'z' && !e.shiftKey) undo();
+    else if (key === 'y' || (key === 'z' && e.shiftKey)) redo();
+    else if (key === 's') { if (!$('#save').disabled) $('#save').click(); } else handled = false;
+  } else if (e.altKey) handled = false;
+  else if (key === 'n' || (e.key === 'F8' && !e.shiftKey)) goToUndecided(1);
+  else if (key === 'p' || (e.key === 'F8' && e.shiftKey)) goToUndecided(-1);
+  else if (key === 'm') chooseSelected('mine');
+  else if (key === 't') chooseSelected('theirs');
+  else handled = false;
+  if (handled) e.preventDefault();
 });
 
 $('#save').addEventListener('click', () => busy('Saving the merged workbook…', async () => {
@@ -214,6 +331,9 @@ $('#show').addEventListener('click', () => sheetmerge.showSaved().catch((e) => s
 $('#back').addEventListener('click', () => show('review'));
 $('#restart').addEventListener('click', () => {
   for (const slot of Object.keys(files)) setFile(slot, null);
+  history = [];
+  future = [];
+  selectedId = null;
   $('#error').hidden = true;
   show('choose');
 });

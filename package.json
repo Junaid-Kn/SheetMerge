@@ -42,7 +42,9 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "SheetMerge",
-      "deleteAppDataOnUninstall": true
+      "deleteAppDataOnUninstall": true,
+      "include": "build/installer.nsh",
+      "license": "LICENSE.md"
     },
     "extraResources": [
       {
