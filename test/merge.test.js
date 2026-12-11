@@ -176,6 +176,19 @@ test('macros that will not be brought over are pointed out', () => {
   assert.deepStrictEqual(same, []);
 });
 
+test('files with no sheet name in common get a plain explanation', () => {
+  const { zipSync } = require('fflate');
+  const renamed = (bytes) => {
+    const z = unzipSync(bytes);
+    const xml = strFromU8(z['xl/workbook.xml']).replace(/name="Orders"/, 'name="Other1"').replace(/name="Summary"/, 'name="Other2"');
+    return zipSync({ ...z, 'xl/workbook.xml': new TextEncoder().encode(xml) });
+  };
+  assert.throws(() => compareFiles(read('mine.xlsx'), renamed(read('theirs.xlsx')), null),
+    /Their copy has no sheet with the same name.*"Orders", "Summary".*"Other1", "Other2"/s);
+  assert.throws(() => compareFiles(read('mine.xlsx'), read('theirs.xlsx'), renamed(read('base.xlsx'))),
+    /The original has no sheet with the same name/);
+});
+
 test('INDIRECT and OFFSET are pointed out when rows move', () => {
   const { zipSync } = require('fflate');
   const withFormula = (bytes, f) => {
