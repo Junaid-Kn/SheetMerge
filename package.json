@@ -4,10 +4,12 @@
   "version": "0.1.0",
   "description": "Merge two copies of an Excel workbook without breaking it.",
   "main": "src/app/main.js",
-  "license": "MIT",
+  "license": "PolyForm-Noncommercial-1.0.0 OR PolyForm-Small-Business-1.0.0",
   "author": "SheetMerge contributors",
   "private": true,
-  "engines": { "node": ">=22.12.0" },
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "start": "electron .",
     "test": "node --test \"test/*.test.js\"",
@@ -26,7 +28,8 @@
     "productName": "SheetMerge",
     "files": [
       "src/**/*",
-      "package.json"
+      "package.json",
+      "LICENSE.md"
     ],
     "win": {
       "target": "nsis",
@@ -40,6 +43,12 @@
       "createStartMenuShortcut": true,
       "shortcutName": "SheetMerge",
       "deleteAppDataOnUninstall": true
-    }
+    },
+    "extraResources": [
+      {
+        "from": "LICENSE.md",
+        "to": "LICENSE.md"
+      }
+    ]
   }
 }

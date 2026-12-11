@@ -8,6 +8,7 @@ one, and saves a new merged workbook. Your charts, formatting, tables, comments
 and macros stay intact, because the merge edits your copy in place instead of
 rebuilding the file.
 
+- **Free for individuals and small businesses.** See [License](#license).
 - **Works offline.** Nothing is uploaded anywhere.
 - **Your files are never changed.** The merge is always saved as a new file.
 - **Nothing is decided for you.** Every real difference needs your choice before you can save.
@@ -78,4 +79,14 @@ if LibreOffice isn't found. Set `SOFFICE` to the path of `soffice` to run it, an
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+SheetMerge is source-available and free for:
+
+- **individuals** for personal use, and charities, schools and government bodies
+  ([PolyForm Noncommercial 1.0.0](LICENSE.md)),
+- **freelancers and small businesses** with fewer than 100 people and under about
+  1 million USD yearly revenue ([PolyForm Small Business 1.0.0](LICENSE.md)).
+
+**Larger companies need a commercial license.** Open an issue titled
+"Commercial license" or contact [Junaid-Kn](https://github.com/Junaid-Kn).
+See [LICENSE.md](LICENSE.md) for the full terms. Contributions are welcome: see
+[CONTRIBUTING.md](CONTRIBUTING.md).
