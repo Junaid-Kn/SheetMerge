@@ -102,3 +102,43 @@ function edit(base, rand, tag) {
     }
   });
 }
+
+/** Data rows of a merged sheet, checked for row formulas, gaps and the total's range. */
+function readRows(bytes, context) {
+  const out = loadWorkbook(bytes, 'out').sheets[0];
+  const rows = [];
+  const dataRows = [];
+  let sumRow = null;
+  for (const [r, cells] of [...out.rows].sort((a, b) => a[0] - b[0])) {
+    if (r === 1) continue;
+    if (cells.get(1)?.v === 'All') { sumRow = cells; continue; }
+    dataRows.push(r);
+    rows.push(`${cells.get(1).v}|${cells.get(2).v}|${Number(cells.get(3).v)}|${Number(cells.get(4).v)}`);
+    assert.strictEqual(cells.get(5)?.f, `C${r}*D${r}`, `row formula at ${r}\n${context}`);
+  }
+  assert.deepStrictEqual(dataRows, dataRows.map((_, i) => i + 2), `gaps in data\n${context}`);
+  assert.strictEqual(sumRow.get(5).f, `SUM(E2:E${dataRows.length + 1})`, `total must cover every row\n${context}`);
+  return rows;
+}
+
+test('two-way: taking all of theirs gives their rows, keeping all of mine gives my file, 1000 cases', () => {
+  for (let seed = 1; seed <= 1000; seed++) {
+    const rand = rng(seed + 100000);
+    const base = Array.from({ length: 6 + rand(12) }, (_, i) => ({ id: `B-${i}`, name: `item${i}`, qty: 1 + rand(9), price: 2 + i }));
+    const mine = edit(base, rand, 1);
+    const theirs = edit(base, rand, 2);
+    const [m, t] = [build(mine), build(theirs)];
+    const context = `seed ${seed}\nmine ${JSON.stringify(mine)}\ntheirs ${JSON.stringify(theirs)}`;
+    const result = compareFiles(m, t, null);
+    const items = result.sheets[0].items;
+    assert.ok(items.every((i) => i.kind === 'choose' && i.def === null), `two-way never decides for you\n${context}`);
+
+    const all = (side) => Object.fromEntries(items.map((i) => [i.id, side]));
+    const kept = mergeFiles(m, t, null, all('mine'));
+    assert.ok(Buffer.from(kept).equals(Buffer.from(m)), `keeping all of mine must return my file unchanged\n${context}`);
+
+    const taken = readRows(mergeFiles(m, t, null, all('theirs')), context);
+    const want = theirs.map((r) => `${r.id}|${r.name}|${r.qty}|${r.price}`);
+    assert.deepStrictEqual(taken, want, `taking all of theirs must give their rows, in their order\n${context}`);
+  }
+});
