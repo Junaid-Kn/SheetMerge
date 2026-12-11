@@ -22,6 +22,8 @@ rebuilding the file.
    - **Original** (optional, recommended): the file you both started from. With it,
      SheetMerge can tell who changed what, so most differences sort themselves out
      and only real conflicts need a decision.
+   You can also select the files in Explorer, right-click and choose
+   **Compare with SheetMerge** (on Windows 11, under **Show more options**).
 3. Click **Compare**, go through the differences sheet by sheet, and choose
    **Keep mine** or **Use theirs** for each one (or use the "all on this sheet" buttons).
 4. Click **Save merged copy…**. Excel recalculates formulas when it opens the file.

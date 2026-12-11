@@ -103,6 +103,19 @@ for (const box of document.querySelectorAll('.drop')) {
     if (file) setFile(slot, sheetmerge.pathOf(file));
   });
 }
+// Files opened from Explorer or the command line fill the empty boxes in order.
+sheetmerge.onOpenFiles((paths) => {
+  if ($('#choose').hidden) {
+    showError('Finish this merge, or click Start over, before opening other files.');
+    return;
+  }
+  for (const path of paths) {
+    const slot = ['mine', 'theirs', 'base'].find((s) => !files[s]);
+    if (!slot) { showError('All three boxes are full. Click a box to change a file.'); return; }
+    if (!Object.values(files).includes(path)) setFile(slot, path);
+  }
+});
+
 // Dropping a file outside a box must not navigate away.
 for (const type of ['dragover', 'drop']) window.addEventListener(type, (e) => e.preventDefault());
 

@@ -127,6 +127,24 @@ handle('save', async (choices) => {
 handle('open-saved', async () => { if (saved) { const e = await shell.openPath(saved); if (e) throw new Error(e); } });
 handle('show-saved', async () => { if (saved) shell.showItemInFolder(saved); });
 
+/** Workbook paths among command-line arguments (from Explorer, a shortcut or a terminal). */
+function workbookArgs(argv) {
+  return argv.slice(1)
+    .filter((a) => !a.startsWith('-') && EXTENSIONS.includes(path.extname(a).toLowerCase()))
+    .map((a) => path.resolve(a))
+    .filter((a) => { try { return fs.statSync(a).isFile(); } catch { return false; } });
+}
+
+let pendingFiles = workbookArgs(process.argv);
+let pageReady = false;
+
+/** Hands files to the page, which puts them in the empty boxes. */
+function openFiles(paths) {
+  if (!paths.length) return;
+  if (!window || !pageReady) { pendingFiles.push(...paths); return; }
+  window.webContents.send('open-files', paths);
+}
+
 const REPO = 'https://github.com/Junaid-Kn/SheetMerge';
 
 /** LICENSE.md ships next to the app (extraResources); in development it is in the project. */
@@ -217,12 +235,22 @@ function createWindow() {
   // The window only ever shows the app's own page.
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event) => event.preventDefault());
+  window.webContents.once('did-finish-load', () => {
+    pageReady = true;
+    const files = pendingFiles;
+    pendingFiles = [];
+    openFiles(files);
+  });
   window.loadFile(path.join(__dirname, 'index.html'));
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on('second-instance', () => { if (window) { if (window.isMinimized()) window.restore(); window.focus(); } });
+  // Opening more files (e.g. "Compare with SheetMerge" on a second file) reuses this window.
+  app.on('second-instance', (_event, argv) => {
+    if (window) { if (window.isMinimized()) window.restore(); window.focus(); }
+    openFiles(workbookArgs(argv));
+  });
   app.whenReady().then(() => {
     log.init(app.getPath('logs'));
     log.info(`start: SheetMerge ${app.getVersion()}, Electron ${process.versions.electron}, `
