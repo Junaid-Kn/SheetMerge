@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'">
+  <title>SheetMerge</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <img src="icon.png" alt="" width="28" height="28">
+    <h1>SheetMerge</h1>
+    <span class="tag">Works offline. Your originals are never changed.</span>
+    <button id="restart" class="ghost" hidden>Start over</button>
+  </header>
+
+  <div id="error" role="alert" hidden><span></span><button class="ghost" aria-label="Dismiss">✕</button></div>
+
+  <main id="choose">
+    <h2>Combine two copies of a workbook</h2>
+    <p class="lead">Drop your files below, or click a box to browse.</p>
+    <div class="drops">
+      <button class="drop" data-slot="mine">
+        <strong>Your copy</strong>
+        <span>The merged file is built from this one, keeping its formatting, charts and macros.</span>
+        <em></em>
+      </button>
+      <button class="drop" data-slot="theirs">
+        <strong>Their copy</strong>
+        <span>Changes are brought over from this one.</span>
+        <em></em>
+      </button>
+      <button class="drop optional" data-slot="base">
+        <strong>Original <small>optional, recommended</small></strong>
+        <span>The file you both started from. With it, most changes sort themselves out.</span>
+        <em></em>
+      </button>
+    </div>
+    <button id="compare" class="primary" disabled>Compare</button>
+  </main>
+
+  <main id="review" hidden>
+    <nav id="sheets" aria-label="Sheets"></nav>
+    <section>
+      <div id="warnings"></div>
+      <div class="toolbar">
+        <label><input type="checkbox" id="only-open"> Show only undecided</label>
+        <span class="spacer"></span>
+        <button id="all-mine">Keep all of mine on this sheet</button>
+        <button id="all-theirs">Take all of theirs on this sheet</button>
+      </div>
+      <div id="items"></div>
+    </section>
+    <footer>
+      <span id="status" aria-live="polite"></span>
+      <button id="save" class="primary">Save merged copy…</button>
+    </footer>
+  </main>
+
+  <main id="done" hidden>
+    <h2>Merged workbook saved</h2>
+    <p id="saved-path"></p>
+    <p class="lead">Excel recalculates formulas when it opens the file, and may ask you to save on close.</p>
+    <div class="row">
+      <button id="open" class="primary">Open it</button>
+      <button id="show">Show in folder</button>
+      <button id="back">Back to the changes</button>
+    </div>
+  </main>
+
+  <div id="busy" hidden><div class="spinner"></div><p></p></div>
+  <script src="app.js"></script>
+</body>
+</html>

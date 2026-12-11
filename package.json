@@ -1,0 +1,45 @@
+{
+  "name": "sheetmerge",
+  "productName": "SheetMerge",
+  "version": "0.1.0",
+  "description": "Merge two copies of an Excel workbook without breaking it.",
+  "main": "src/app/main.js",
+  "license": "MIT",
+  "author": "SheetMerge contributors",
+  "private": true,
+  "engines": { "node": ">=22.12.0" },
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/merge.test.js test/fuzz.test.js",
+    "dist:win": "electron-builder --win nsis"
+  },
+  "dependencies": {
+    "@xmldom/xmldom": "^0.9.12",
+    "fflate": "^0.8.4"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "org.sheetmerge.app",
+    "productName": "SheetMerge",
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "src/app/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "SheetMerge",
+      "deleteAppDataOnUninstall": true
+    }
+  }
+}
