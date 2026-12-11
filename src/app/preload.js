@@ -14,4 +14,5 @@ contextBridge.exposeInMainWorld('sheetmerge', {
   openSaved: call('open-saved'),
   showSaved: call('show-saved'),
   pathOf: (file) => webUtils.getPathForFile(file),
+  onOpenFiles: (callback) => ipcRenderer.on('open-files', (_event, paths) => callback(paths)),
 });
