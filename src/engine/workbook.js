@@ -1,7 +1,7 @@
 'use strict';
 const path = require('node:path').posix;
 const { unzipSync, strFromU8 } = require('fflate');
-const { parseXml, kids, kid, all, NS_REL } = require('./xml');
+const { parseXml, serializeXml, kids, kid, all, NS_REL } = require('./xml');
 const { translate, colToNum, numToCol } = require('./formula');
 
 const MAX_UNZIPPED = 600 * 1024 * 1024;
@@ -117,7 +117,7 @@ function readSheet(doc, shared, label) {
       const vEl = kid(c, 'v');
       const fEl = kid(c, 'f');
       const cell = {
-        t: 'n', v: null, f: null, s: Number(c.getAttribute('s') || 0), rich: null, el: c,
+        t: 'n', v: null, f: null, s: Number(c.getAttribute('s') || 0), rich: null, runs: null, array: null, el: c,
       };
       if (type === 's') {
         const si = shared[Number(vEl?.textContent)];
@@ -139,6 +139,7 @@ function readSheet(doc, shared, label) {
           } else followers.push({ cell, si, row: r, col });
         } else if (ft !== 'dataTable') {
           cell.f = fEl.textContent;
+          if (ft === 'array') cell.array = fEl.getAttribute('ref');
         }
       }
       if (cell.f === null && (cell.v === null || (cell.t === 's' && cell.v === '')) && !(fEl)) continue;
@@ -158,7 +159,21 @@ function readSheet(doc, shared, label) {
   return { rows, maxRow, maxCol };
 }
 
-function loadWorkbook(bytes, label) {
+/** Formatted runs of a rich string as XML text, or null for plain text. */
+function runsXml(node, cache) {
+  if (!cache.has(node)) {
+    const runs = kids(node, 'r');
+    cache.set(node, runs.length ? runs.map((r) => serializeXml(r, false)).join('') : null);
+  }
+  return cache.get(node);
+}
+
+/**
+ * @param options.keepXml false to keep only the cell data (with rich text as XML text)
+ *   and let the parsed XML trees go. Use it for workbooks that are never written to:
+ *   a big sheet's XML tree takes over 20 times the memory of its cells.
+ */
+function loadWorkbook(bytes, label, { keepXml = true } = {}) {
   const files = openZip(bytes, label);
   const wbDoc = parseXml(readText(files, 'xl/workbook.xml'));
   const rels = readRels(files, 'xl/workbook.xml');
@@ -169,6 +184,7 @@ function loadWorkbook(bytes, label) {
     for (const si of kids(parseXml(sstText).documentElement, 'si')) shared.push({ text: stringText(si), node: si });
   }
 
+  const runCache = new Map();
   const sheets = [];
   const sheetEls = all(wbDoc, 'sheet');
   sheetEls.forEach((el, index) => {
@@ -176,12 +192,22 @@ function loadWorkbook(bytes, label) {
     const rel = rels.find((r) => r.id === rid);
     if (!rel || rel.type !== 'worksheet' || !files[rel.target]) return;
     const doc = parseXml(readText(files, rel.target));
+    const sheet = readSheet(doc, shared, label);
+    if (!keepXml) {
+      for (const cells of sheet.rows.values()) {
+        for (const cell of cells.values()) {
+          if (cell.rich) cell.runs = runsXml(cell.rich, runCache);
+          cell.el = null;
+          cell.rich = null;
+        }
+      }
+    }
     sheets.push({
       name: el.getAttribute('name'),
       index,
       part: rel.target,
-      doc,
-      ...readSheet(doc, shared, label),
+      doc: keepXml ? doc : null,
+      ...sheet,
     });
   });
   if (!sheets.length) throw new UserError(`${label} has no worksheets.`);
@@ -190,8 +216,8 @@ function loadWorkbook(bytes, label) {
   const pr = all(wbDoc, 'workbookPr')[0];
   return {
     label,
-    files,
-    wbDoc,
+    files, // raw parts stay: the merge reads some of theirs (tables) again
+    wbDoc: keepXml ? wbDoc : null,
     rels,
     sheets,
     names,

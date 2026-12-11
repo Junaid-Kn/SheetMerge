@@ -35,7 +35,8 @@ time you run it. Choose **More info → Run anyway**.
   chart edits or new sheets they added.
 - If a sheet had columns inserted or removed, that sheet is left as in your copy.
 - Rows that were re-sorted in one copy merge poorly.
-- Large files are slow: roughly 10 s to compare and 20 s to save 20,000 rows.
+- Large files take a while: about 3 s to compare and 2 s to save 20,000 rows, and
+  memory use grows with sheet size (about 0.5 GB per 140,000 cells in your copy).
 
 ## For developers
 
@@ -47,6 +48,7 @@ npm install
 npm start          # run the app
 npm test           # run the tests
 npm run dist:win   # build dist/SheetMerge Setup x.y.z.exe
+python bench/make_big.py <dir> 20000 && node bench/run.js <dir>   # time a big merge
 ```
 
 `npm test` needs Python with `openpyxl` (`pip install openpyxl`) to build the

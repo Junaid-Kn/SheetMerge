@@ -234,8 +234,9 @@ function compareWorkbooks(mine, theirs, base) {
 function compareFiles(mineBytes, theirsBytes, baseBytes) {
   return compareWorkbooks(
     loadWorkbook(mineBytes, 'Your copy'),
-    loadWorkbook(theirsBytes, 'Their copy'),
-    baseBytes ? loadWorkbook(baseBytes, 'The original') : null,
+    // Only your copy is written to; the others are read for their cell data.
+    loadWorkbook(theirsBytes, 'Their copy', { keepXml: false }),
+    baseBytes ? loadWorkbook(baseBytes, 'The original', { keepXml: false }) : null,
   );
 }
 

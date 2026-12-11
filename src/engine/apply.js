@@ -184,10 +184,9 @@ function writeCell(c, theirCell, formula, mapRef, styles) {
   };
   if (formula !== null) {
     const f = append('f', formula);
-    const src = kid(theirCell.el, 'f');
-    if (src?.getAttribute('t') === 'array') {
+    if (theirCell.array) {
       f.setAttribute('t', 'array');
-      f.setAttribute('ref', mapRef(src.getAttribute('ref')));
+      f.setAttribute('ref', mapRef(theirCell.array));
     }
     return;
   }
@@ -195,8 +194,10 @@ function writeCell(c, theirCell, formula, mapRef, styles) {
   if (theirCell.t === 's') {
     c.setAttribute('t', 'inlineStr');
     const is = create(c, 'is');
-    if (theirCell.rich && kids(theirCell.rich, 'r').length) {
-      for (const run of kids(theirCell.rich, 'r')) is.appendChild(doc.importNode(run, true));
+    if (theirCell.runs) {
+      // Formatted runs were kept as XML text; parse them in your copy's namespace.
+      const wrapper = parseXml(`<is xmlns="${c.namespaceURI}">${theirCell.runs}</is>`).documentElement;
+      for (const run of kids(wrapper, 'r')) is.appendChild(doc.importNode(run, true));
     } else {
       const t = create(is, 't');
       t.setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', 'preserve');
@@ -409,6 +410,20 @@ function updateDimension(root) {
   if (maxR) dim.setAttribute('ref', `${numToCol(minC)}${minR}:${numToCol(maxC)}${maxR}`);
 }
 
+/** Elements with the given local names, in document order, outside sheetData. One walk. */
+function outsideSheetData(root, names) {
+  const found = new Map(names.map((n) => [n, []]));
+  const walk = (node) => {
+    for (let c = node.firstChild; c; c = c.nextSibling) {
+      if (c.nodeType !== 1) continue;
+      found.get(c.localName)?.push(c);
+      if (c.localName !== 'sheetData') walk(c);
+    }
+  };
+  walk(root);
+  return found;
+}
+
 /** Merged cells, highlighting rules, drop-downs, filters and links. */
 function updateRanges(ms, mapFor, growFor) {
   const root = ms.doc.documentElement;
@@ -429,12 +444,16 @@ function updateRanges(ms, mapFor, growFor) {
     ['mergeCell', 'ref'], ['hyperlink', 'ref'], ['conditionalFormatting', 'sqref'], ['dataValidation', 'sqref'],
     ['autoFilter', 'ref'], ['protectedRange', 'sqref'], ['ignoredError', 'sqref'], ['sortState', 'ref'], ['sortCondition', 'ref'],
   ];
+  // None of these live inside sheetData (its cell formulas were handled with the
+  // rows), and it holds nearly all of a big sheet's nodes, so skip it when searching.
+  let found = outsideSheetData(root, rules.map(([name]) => name));
   for (const [name, attr] of rules) {
-    for (const el of all(root, name)) if (el.parentNode && !move(el, attr)) remove(el);
+    for (const el of found.get(name)) if (el.parentNode && !move(el, attr)) remove(el);
   }
-  for (const name of ['formula', 'formula1', 'formula2', 'f', 'sqref']) {
-    for (const el of all(root, name)) {
-      // <c><f> inside sheetData was handled with the rows.
+  const formulaTags = ['formula', 'formula1', 'formula2', 'f', 'sqref'];
+  found = outsideSheetData(root, formulaTags);
+  for (const name of formulaTags) {
+    for (const el of found.get(name)) {
       if (el.parentNode.localName === 'c' || !el.textContent || kids(el).length) continue;
       const text = name === 'sqref' ? mapSqref(el.textContent, ms.name, growFor) : mapRows(el.textContent, ms.name, mapFor);
       if (text !== el.textContent) el.textContent = text;
@@ -589,7 +608,7 @@ function updateWorkbookParts(files, wb, mapFor) {
 
 /** Reopens the result and checks that every change you accepted is really there. */
 function verify(bytes, result, plans) {
-  const out = loadWorkbook(bytes, 'The merged file');
+  const out = loadWorkbook(bytes, 'The merged file', { keepXml: false });
   for (const plan of plans.values()) {
     const sheet = out.sheets.find((s) => lower(s.name) === lower(plan.sheet.name));
     const check = (index, col) => {
