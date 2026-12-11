@@ -127,6 +127,82 @@ handle('save', async (choices) => {
 handle('open-saved', async () => { if (saved) { const e = await shell.openPath(saved); if (e) throw new Error(e); } });
 handle('show-saved', async () => { if (saved) shell.showItemInFolder(saved); });
 
+const REPO = 'https://github.com/Junaid-Kn/SheetMerge';
+
+/** LICENSE.md ships next to the app (extraResources); in development it is in the project. */
+function licenseFile() {
+  const packaged = path.join(process.resourcesPath ?? '', 'LICENSE.md');
+  return fs.existsSync(packaged) ? packaged : path.join(__dirname, '..', '..', 'LICENSE.md');
+}
+
+function showAbout() {
+  dialog.showMessageBox(window, {
+    type: 'info',
+    title: 'About SheetMerge',
+    message: `SheetMerge ${app.getVersion()}`,
+    detail: 'Merge two copies of an Excel workbook without breaking it.\n\n'
+      + 'Free for individuals, charities, schools and small businesses '
+      + '(PolyForm Noncommercial 1.0.0 or PolyForm Small Business 1.0.0). '
+      + 'Larger companies need a commercial license.\n\n'
+      + `Copyright (c) 2026 Junaid-Kn\n${REPO}\n\n`
+      + `Electron ${process.versions.electron}, Node ${process.versions.node}`,
+    buttons: ['OK', 'View license'],
+    defaultId: 0,
+    noLink: true,
+  }).then(({ response }) => { if (response === 1) shell.openPath(licenseFile()); });
+}
+
+function showShortcuts() {
+  dialog.showMessageBox(window, {
+    type: 'none',
+    title: 'Keyboard shortcuts',
+    message: 'Keyboard shortcuts',
+    detail: [
+      'While reviewing differences:',
+      '  N or F8          Next undecided difference',
+      '  P or Shift+F8    Previous undecided difference',
+      '  M                Keep mine (selected difference)',
+      '  T                Take theirs (selected difference)',
+      '  Ctrl+Z / Ctrl+Y  Undo / redo a decision',
+      '  Ctrl+S           Save the merged copy',
+      '',
+      'Anywhere:',
+      '  Ctrl+Plus / Ctrl+Minus / Ctrl+0   Zoom in / out / reset',
+    ].join('\n'),
+    buttons: ['OK'],
+    noLink: true,
+  });
+}
+
+function buildMenu() {
+  return Menu.buildFromTemplate([
+    {
+      label: '&File',
+      submenu: [{ role: 'quit', label: 'E&xit' }],
+    },
+    // No Undo/Redo here: Ctrl+Z / Ctrl+Y undo decisions in the review screen, and a
+    // menu shortcut would take those keys before the page sees them.
+    { label: '&Edit', submenu: [{ role: 'copy' }, { role: 'selectAll' }] },
+    {
+      label: '&View',
+      submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }],
+    },
+    {
+      label: '&Help',
+      submenu: [
+        { label: 'Keyboard shortcuts', click: showShortcuts },
+        { label: 'User guide and project page', click: () => shell.openExternal(`${REPO}#readme`) },
+        { label: 'Report a problem…', click: () => shell.openExternal(`${REPO}/issues/new/choose`) },
+        { type: 'separator' },
+        { label: 'License', click: () => shell.openPath(licenseFile()) },
+        { label: 'Commercial license for companies', click: () => shell.openExternal(`${REPO}/blob/main/LICENSE.md#commercial-enterprise-license`) },
+        { type: 'separator' },
+        { label: 'About SheetMerge', click: showAbout },
+      ],
+    },
+  ]);
+}
+
 function createWindow() {
   window = new BrowserWindow({
     width: 1100,
@@ -151,7 +227,7 @@ else {
     log.init(app.getPath('logs'));
     log.info(`start: SheetMerge ${app.getVersion()}, Electron ${process.versions.electron}, `
       + `${os.platform()} ${os.release()} ${os.arch()}, ${Math.round(os.totalmem() / 2 ** 30)} GB memory`);
-    Menu.setApplicationMenu(null);
+    Menu.setApplicationMenu(buildMenu());
     createWindow();
     app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
   });
